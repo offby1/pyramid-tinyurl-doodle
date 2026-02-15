@@ -121,6 +121,7 @@ def _check_recaptcha_response(request):
     g_captcha_response = post_data["g-recaptcha-response"]
     if not g_captcha_response:
         logger.debug(f"{g_captcha_response=} is false-y; returning False")
+        return False
 
     return _verify_recaptcha_with_google(request, g_captcha_response)
 

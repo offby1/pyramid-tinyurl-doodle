@@ -2,22 +2,6 @@
 
 ## 🔴 Critical Issues
 
-### 2. Missing Return Statement (Bug)
-**Location:** `app/views.py:116-119`
-
-```python
-g_captcha_response = post_data["g-recaptcha-response"]
-if not g_captcha_response:
-    logger.debug(f"{g_captcha_response=} is false-y; returning False")
-    # Missing: return False
-
-return _do_the_google_thang(request, g_captcha_response)
-```
-
-**Issue:** When `g_captcha_response` is empty, code logs "returning False" but doesn't actually return, then proceeds to call Google's API with an empty value.
-
-**Fix:** Add `return False` after the log statement.
-
 ### 3. Unhandled KeyError
 **Location:** `app/views.py:200` (`_shorten_GET`)
 
