@@ -156,6 +156,19 @@ def _shorten_POST(request):
     return response
 
 
+def _parse_ip_address(ip_string, source_name):
+    """Parse an IP address string, returning None if invalid."""
+    if ip_string is None:
+        return None
+
+    logger.debug(f"{source_name}: {ip_string}")
+    try:
+        return ipaddress.ip_address(ip_string)
+    except ValueError:
+        logger.warning(f"Invalid IP address in {source_name}: {ip_string}")
+        return None
+
+
 # This mimics pyramid's "client_addr" attribute
 # https://docs.pylonsproject.org/projects/pyramid/en/latest/api/request.html#pyramid.request.Request.client_addr
 def _get_client_address(request):
@@ -164,17 +177,17 @@ def _get_client_address(request):
     # that $remote_addr can be trusted
     forwarded_for = request.headers.get("X-Forwarded-For")
     if forwarded_for is not None:
-        logger.debug(f"{forwarded_for=}")
-        return ipaddress.IPv4Address(forwarded_for)
+        return _parse_ip_address(forwarded_for, "X-Forwarded-For")
 
-    remote_addr = request.META.get("REMOTE_ADDR")
-    if remote_addr is not None:
-        logger.debug(f"{remote_addr=}")
-        return ipaddress.IPv4Address(remote_addr)
+    return _parse_ip_address(request.META.get("REMOTE_ADDR"), "REMOTE_ADDR")
 
 
 def _is_from_whitelisted_IP(request):
     remote_addr = _get_client_address(request)
+    if remote_addr is None:
+        logger.debug("Could not parse client IP address")
+        return False
+
     if remote_addr in settings.RUDYBOT_IP_ADDRESSES:
         logger.debug(f"{remote_addr=} is in {settings.RUDYBOT_IP_ADDRESSES=}, so True")
         return True

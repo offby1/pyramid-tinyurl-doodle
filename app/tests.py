@@ -12,7 +12,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def set_debug_to_true(settings):
+def set_needed_django_settings(settings):
     settings.DEBUG = True
     settings.RECAPTCHA_BACKDOOR = False
 
@@ -161,3 +161,25 @@ def test_shorten_get_without_input_url_returns_400(rf):
 
     # Should return 400 Bad Request, not crash with KeyError (500)
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "kwargs,expected_status,description",
+    [
+        ({"headers": {"X-Forwarded-For": "not-a-valid-ip"}}, 401, "invalid X-Forwarded-For"),
+        ({"REMOTE_ADDR": "invalid-ip-address"}, 401, "invalid REMOTE_ADDR"),
+        ({"headers": {"X-Forwarded-For": "::1"}}, 200, "IPv6 loopback in X-Forwarded-For"),
+        ({"REMOTE_ADDR": "2001:4860:4860::8888"}, 401, "IPv6 public in REMOTE_ADDR"),
+    ],
+)
+def test_shorten_get_with_invalid_ip_address(rf, kwargs, expected_status, description):
+    """Verify that invalid/IPv6 IP addresses are handled gracefully, not crash with ValueError."""
+    request = rf.get(
+        "/shorten-/",
+        data={"input_url": "https://example.com"},
+        **kwargs
+    )
+    response = views.shorten(request)
+
+    # Should not crash with ValueError (500)
+    assert response.status_code == expected_status, f"Failed for {description}"
