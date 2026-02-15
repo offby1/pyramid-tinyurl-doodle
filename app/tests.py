@@ -40,7 +40,7 @@ def test_short_link_on_homepage_redirects_to_original_url(settings):
     # * it's how tinyurl.com does it
     assert lengthen_response.status_code == 302
 
-    assert lengthen_response.url == original
+    assert lengthen_response.url == original  # type: ignore[attr-defined]
 
 
 def test_failed_recaptcha_gets_us_a_401():
@@ -81,7 +81,9 @@ def test_rudybot_compatibility(rf):
 
     assert response.status_code == 200
     assert ShortenedURL.objects.count() == 1
-    shorty = ShortenedURL.objects.first().short
+    shorty_obj = ShortenedURL.objects.first()
+    assert shorty_obj is not None
+    shorty = shorty_obj.short
     assert shorty == "kKc31g9Var"
     assert response.content == f"http://testserver/{shorty}/".encode()
 

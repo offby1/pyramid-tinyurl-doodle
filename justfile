@@ -75,8 +75,12 @@ runme *options: git-prep django-superuser test collectstatic
     fi
 
 [group('teensy')]
-test *options: django-superuser
+test *options: typecheck django-superuser
     uv run pytest --exitfirst --failed-first --create-db {{ options }}
+
+[group('teensy')]
+typecheck *paths: uv-install
+    uv run mypy {{ if paths == "" { "app project" } else { paths } }}
 
 #  Nix the virtualenv and most stuff not checked in to git, but leave the database.
 clean:
