@@ -200,11 +200,11 @@ def _is_from_whitelisted_IP(request):
 # Backwards compatibility for rudybot
 def _shorten_GET(request):
     if not (_is_from_whitelisted_IP(request)):
-        return HttpResponse(
-            status=401,
-        )
+        return HttpResponse(status=401)
 
-    original = request.GET["input_url"]
+    original = request.GET.get("input_url")
+    if original is None:
+        return HttpResponse(b"Missing input_url parameter", status=400)
 
     short = _enhashify(original)
     ShortenedURL.objects.get_or_create(

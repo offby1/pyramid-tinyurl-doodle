@@ -152,3 +152,12 @@ def test_recaptcha_verification_has_timeout(rf):
 
         # Should be called with a timeout
         assert "timeout" in mock_post.call_args.kwargs
+
+
+def test_shorten_get_without_input_url_returns_400(rf):
+    """Verify that GET /shorten-/ without input_url parameter returns 400, not 500."""
+    request = rf.get("/shorten-/", headers={"X-Forwarded-For": "127.0.0.1"})
+    response = views.shorten(request)
+
+    # Should return 400 Bad Request, not crash with KeyError (500)
+    assert response.status_code == 400
