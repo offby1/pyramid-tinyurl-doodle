@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture(autouse=True)
 def set_debug_to_true(settings):
     settings.DEBUG = True
-
+    settings.RECAPTCHA_BACKDOOR = False
 
 def test_short_link_on_homepage_redirects_to_original_url(settings):
     c = Client()
