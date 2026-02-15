@@ -86,20 +86,26 @@ def maybe_render(request, context=None, status=None):
     return render(request, "homepage.html", context=context, status=status)
 
 
-def _do_the_google_thang(request, g_captcha_response):
-    response = requests.post(
-        url="https://www.google.com/recaptcha/api/siteverify",
-        data=dict(
-            secret=settings.RECAPTCHA_SECRET,
-            response=g_captcha_response,
-            remoteip=request.META[
-                "REMOTE_ADDR"  # request.headers["X-Forwarded-For"] might work too, if we're behind nginx and I've
-                # configured it to add that header
-            ],
-        ),
-    ).json()
-    logger.debug("Google's pronouncement: %s", response)
-    return response["success"]
+def _verify_recaptcha_with_google(request, g_captcha_response):
+    try:
+        response = requests.post(
+            url="https://www.google.com/recaptcha/api/siteverify",
+            data=dict(
+                secret=settings.RECAPTCHA_SECRET,
+                response=g_captcha_response,
+                remoteip=request.META[
+                    "REMOTE_ADDR"  # request.headers["X-Forwarded-For"] might work too, if we're behind nginx and I've
+                    # configured it to add that header
+                ],
+            ),
+            timeout=5.0,
+        )
+        response.raise_for_status()
+        logger.debug("Google's pronouncement: %s", response.json())
+        return response.json()["success"]
+    except (requests.RequestException, KeyError, ValueError) as e:
+        logger.error(f"reCAPTCHA verification failed: {e}")
+        return False  # Fail closed
 
 
 def _check_recaptcha_response(request):
@@ -116,7 +122,7 @@ def _check_recaptcha_response(request):
     if not g_captcha_response:
         logger.debug(f"{g_captcha_response=} is false-y; returning False")
 
-    return _do_the_google_thang(request, g_captcha_response)
+    return _verify_recaptcha_with_google(request, g_captcha_response)
 
 
 def _shorten_POST(request):

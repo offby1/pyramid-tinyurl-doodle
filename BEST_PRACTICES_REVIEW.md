@@ -2,36 +2,6 @@
 
 ## 🔴 Critical Issues
 
-### 1. Missing Error Handling in External API Call
-**Location:** `app/views.py:90-102` (`_do_the_google_thang`)
-
-```python
-response = requests.post(
-    url="https://www.google.com/recaptcha/api/siteverify",
-    ...
-).json()
-```
-
-**Issues:**
-- No timeout specified - could hang indefinitely
-- No error handling for network failures, timeouts, or invalid JSON
-- If Google's API is down, the entire app blocks
-
-**Fix:**
-```python
-try:
-    response = requests.post(
-        url="https://www.google.com/recaptcha/api/siteverify",
-        data=...,
-        timeout=5.0  # 5 second timeout
-    )
-    response.raise_for_status()
-    return response.json()["success"]
-except (requests.RequestException, KeyError, ValueError) as e:
-    logger.error(f"reCAPTCHA verification failed: {e}")
-    return False  # Fail closed
-```
-
 ### 2. Missing Return Statement (Bug)
 **Location:** `app/views.py:116-119`
 
@@ -188,15 +158,6 @@ context["recent_entries"] = ShortenedURL.objects.order_by("-created_at")[:10]
 **Issue:** Runs on every homepage load. Could be cached.
 
 ## 🟢 Code Quality Issues
-
-### 13. Unprofessional Function Name
-**Location:** `app/views.py:89`
-
-```python
-def _do_the_google_thang(request, g_captcha_response):
-```
-
-**Recommendation:** Rename to `_verify_recaptcha_with_google` or similar.
 
 ### 14. Confusing Function Name
 **Location:** `app/views.py:64`

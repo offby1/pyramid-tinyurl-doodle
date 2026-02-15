@@ -1,5 +1,6 @@
 import logging
 import urllib
+from unittest.mock import Mock, patch
 
 import pytest
 from app import views
@@ -137,3 +138,17 @@ def test_serves_robots_dot_txt():
     response = c.get("/robots.txt")
     assert response.status_code == 200
     assert b"Disallow:" in response.content
+
+
+def test_recaptcha_verification_has_timeout(rf):
+    """Verify that the reCAPTCHA API call includes a timeout parameter."""
+    with patch("app.views.requests.post") as mock_post:
+        mock_post.return_value.json.return_value = {"success": True}
+
+        request = rf.post("/")
+        request.META["REMOTE_ADDR"] = "127.0.0.1"
+
+        views._verify_recaptcha_with_google(request, "fake-response")
+
+        # Should be called with a timeout
+        assert "timeout" in mock_post.call_args.kwargs
