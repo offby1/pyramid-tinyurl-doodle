@@ -6,8 +6,8 @@ class HashConverter:
 
     regex = f"[0-9a-zA-Z]{{{settings.HASH_LENGTH}}}"
 
-    def to_python(self, value):
+    def to_python(self, value: str) -> str:
         return value
 
-    def to_url(self, value):
+    def to_url(self, value: str) -> str:
         return value[0 : settings.HASH_LENGTH]

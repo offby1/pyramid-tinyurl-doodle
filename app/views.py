@@ -3,12 +3,13 @@ import hashlib
 import ipaddress
 import logging
 import urllib.parse
+from typing import Optional, Union
 
 import requests
 from app.forms import ShortenForm
 from app.models import ShortenedURL
 from django.conf import settings
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -17,7 +18,7 @@ from django.views.decorators.http import require_http_methods
 logger = logging.getLogger(__name__)
 
 
-def _fill_in_missing_url_components(url_string):
+def _fill_in_missing_url_components(url_string: str) -> str:
     parsed = urllib.parse.urlparse(url_string)
 
     if not parsed.scheme:
@@ -29,18 +30,18 @@ def _fill_in_missing_url_components(url_string):
     return urllib.parse.urlunparse(parsed)
 
 
-def lengthen(request, short=None):
+def lengthen(request: HttpRequest, short: Optional[str] = None) -> HttpResponseRedirect:
     obj = get_object_or_404(ShortenedURL, short=short)
     return HttpResponseRedirect(_fill_in_missing_url_components(obj.original))
 
 
-def _enhashify(long_url):
+def _enhashify(long_url: Union[str, bytes]) -> str:
     if isinstance(long_url, str):
         long_url_bytes = long_url.encode("utf-8")
     elif isinstance(long_url, bytes):
         long_url_bytes = long_url
     else:
-        raise Exception(f"{long_url} doesn't seem to be a string, or a bytes")
+        raise TypeError(f"{long_url} doesn't seem to be a string, or a bytes")
 
     hash_object = hashlib.sha256(long_url_bytes)
     binary_hash = hash_object.digest()
@@ -54,14 +55,18 @@ def _enhashify(long_url):
     return human_hash_bytes.decode("utf-8")
 
 
-def _response_content_type(request):
+def _response_content_type(request: HttpRequest) -> str:
     if request.accepts("text/html"):
         return "text/html"
 
     return "text/plain"
 
 
-def maybe_render(request, context=None, status=None):
+def maybe_render(
+    request: HttpRequest,
+    context: Optional[dict[str, object]] = None,
+    status: Optional[int] = None,
+) -> HttpResponse:
     if context is None:
         context = {}
 
@@ -86,23 +91,30 @@ def maybe_render(request, context=None, status=None):
     return render(request, "homepage.html", context=context, status=status)
 
 
-def _do_the_google_thang(request, g_captcha_response):
-    response = requests.post(
-        url="https://www.google.com/recaptcha/api/siteverify",
-        data=dict(
-            secret=settings.RECAPTCHA_SECRET,
-            response=g_captcha_response,
-            remoteip=request.META[
-                "REMOTE_ADDR"  # request.headers["X-Forwarded-For"] might work too, if we're behind nginx and I've
-                # configured it to add that header
-            ],
-        ),
-    ).json()
-    logger.debug("Google's pronouncement: %s", response)
-    return response["success"]
+def _verify_recaptcha_with_google(request: HttpRequest, g_captcha_response: str) -> bool:
+    try:
+        response = requests.post(
+            url="https://www.google.com/recaptcha/api/siteverify",
+            data=dict(
+                secret=settings.RECAPTCHA_SECRET,
+                response=g_captcha_response,
+                remoteip=request.META[
+                    "REMOTE_ADDR"  # request.headers["X-Forwarded-For"] might work too, if we're behind nginx and I've
+                    # configured it to add that header
+                ],
+            ),
+            timeout=5.0,
+        )
+        response.raise_for_status()
+        result = response.json()
+        logger.debug("Google's pronouncement: %s", result)
+        return bool(result["success"])
+    except (requests.RequestException, KeyError, ValueError) as e:
+        logger.error(f"reCAPTCHA verification failed: {e}")
+        return False  # Fail closed
 
 
-def _check_recaptcha_response(request):
+def _check_recaptcha_response(request: HttpRequest) -> bool:
     post_data = request.POST
     if settings.RECAPTCHA_BACKDOOR:
         logger.debug(f"{settings.RECAPTCHA_BACKDOOR=} so returning True")
@@ -115,11 +127,12 @@ def _check_recaptcha_response(request):
     g_captcha_response = post_data["g-recaptcha-response"]
     if not g_captcha_response:
         logger.debug(f"{g_captcha_response=} is false-y; returning False")
+        return False
 
-    return _do_the_google_thang(request, g_captcha_response)
+    return _verify_recaptcha_with_google(request, g_captcha_response)
 
 
-def _shorten_POST(request):
+def _shorten_POST(request: HttpRequest) -> HttpResponse:
     if not _check_recaptcha_response(request):
         return TemplateResponse(
             request,
@@ -149,25 +162,42 @@ def _shorten_POST(request):
     return response
 
 
+def _parse_ip_address(
+    ip_string: Optional[str], source_name: str
+) -> Optional[Union[ipaddress.IPv4Address, ipaddress.IPv6Address]]:
+    """Parse an IP address string, returning None if invalid."""
+    if ip_string is None:
+        return None
+
+    logger.debug(f"{source_name}: {ip_string}")
+    try:
+        return ipaddress.ip_address(ip_string)
+    except ValueError:
+        logger.warning(f"Invalid IP address in {source_name}: {ip_string}")
+        return None
+
+
 # This mimics pyramid's "client_addr" attribute
 # https://docs.pylonsproject.org/projects/pyramid/en/latest/api/request.html#pyramid.request.Request.client_addr
-def _get_client_address(request):
+def _get_client_address(
+    request: HttpRequest,
+) -> Optional[Union[ipaddress.IPv4Address, ipaddress.IPv6Address]]:
     # This works because I've got `proxy_set_header X-Forwarded-For $remote_addr;` in my nginx config and [the
     # annoyingly-terse nginx docs](http://nginx.org/en/docs/http/ngx_http_core_module.html#var_remote_addr) *suggest*
     # that $remote_addr can be trusted
     forwarded_for = request.headers.get("X-Forwarded-For")
     if forwarded_for is not None:
-        logger.debug(f"{forwarded_for=}")
-        return ipaddress.IPv4Address(forwarded_for)
+        return _parse_ip_address(forwarded_for, "X-Forwarded-For")
 
-    remote_addr = request.META.get("REMOTE_ADDR")
-    if remote_addr is not None:
-        logger.debug(f"{remote_addr=}")
-        return ipaddress.IPv4Address(remote_addr)
+    return _parse_ip_address(request.META.get("REMOTE_ADDR"), "REMOTE_ADDR")
 
 
-def _is_from_whitelisted_IP(request):
+def _is_from_whitelisted_IP(request: HttpRequest) -> bool:
     remote_addr = _get_client_address(request)
+    if remote_addr is None:
+        logger.debug("Could not parse client IP address")
+        return False
+
     if remote_addr in settings.RUDYBOT_IP_ADDRESSES:
         logger.debug(f"{remote_addr=} is in {settings.RUDYBOT_IP_ADDRESSES=}, so True")
         return True
@@ -191,13 +221,13 @@ def _is_from_whitelisted_IP(request):
 
 
 # Backwards compatibility for rudybot
-def _shorten_GET(request):
+def _shorten_GET(request: HttpRequest) -> HttpResponse:
     if not (_is_from_whitelisted_IP(request)):
-        return HttpResponse(
-            status=401,
-        )
+        return HttpResponse(status=401)
 
-    original = request.GET["input_url"]
+    original = request.GET.get("input_url")
+    if original is None:
+        return HttpResponse(b"Missing input_url parameter", status=400)
 
     short = _enhashify(original)
     ShortenedURL.objects.get_or_create(
@@ -216,19 +246,19 @@ def _shorten_GET(request):
 
 
 @require_http_methods(["GET", "POST"])
-def shorten(request):
+def shorten(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         return _shorten_POST(request)
 
     return _shorten_GET(request)
 
 
-def homepage(request):
+def homepage(request: HttpRequest) -> HttpResponse:
     return maybe_render(request)
 
 
 # https://developers.google.com/search/docs/crawling-indexing/robots/intro
-def robots_dot_txt(request):
+def robots_dot_txt(request: HttpRequest) -> HttpResponse:
     return HttpResponse(
         "User-agent: *\nDisallow: /\n",
         headers={"Content-Type": "text/plain"},

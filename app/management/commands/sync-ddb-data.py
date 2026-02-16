@@ -1,4 +1,5 @@
 import pathlib
+from typing import Any
 
 import boto3
 import tqdm
@@ -10,13 +11,13 @@ __here__ = pathlib.Path(__file__).parent.resolve()
 
 
 class Command(BaseCommand):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.created_count = 0
         self.already_existed_count = 0
-        self.hashes_in_dynamo = set()
+        self.hashes_in_dynamo: set[str] = set()
 
-    def _ingest_one_page_from_dynamo(self, one_page_of_data):
+    def _ingest_one_page_from_dynamo(self, one_page_of_data: dict[str, Any]) -> None:
         for item in one_page_of_data["Items"]:
             long_url = item["long_url"]["S"]
             create_date = item["create_date"]["S"]
@@ -35,7 +36,7 @@ class Command(BaseCommand):
             else:
                 self.already_existed_count += 1
 
-    def download(self, *, ddb_client, TableName):
+    def download(self, *, ddb_client: Any, TableName: str) -> None:
         table_description = ddb_client.describe_table(TableName=TableName)
         LastEvaluatedKey = None
         progress_bar = tqdm.tqdm(
@@ -62,7 +63,7 @@ class Command(BaseCommand):
 
         self.stdout.write(f"{self.created_count=} {self.already_existed_count=}")
 
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         self.stdout.write("Hello? *thump* *thump* Is this thing on?")
         TableName = "hashes"
         ddb_client = boto3.client(service_name="dynamodb")
