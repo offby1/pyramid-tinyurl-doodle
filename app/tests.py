@@ -1,5 +1,6 @@
 import logging
 import urllib
+from typing import Any
 from unittest.mock import Mock, patch
 
 import pytest
@@ -7,16 +8,17 @@ from app import views
 from app.models import ShortenedURL
 from django.conf import settings
 from django.test import Client
+from django.test.client import RequestFactory
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def set_needed_django_settings(settings):
+def set_needed_django_settings(settings: Any) -> None:
     settings.DEBUG = True
     settings.RECAPTCHA_BACKDOOR = False
 
-def test_short_link_on_homepage_redirects_to_original_url(settings):
+def test_short_link_on_homepage_redirects_to_original_url(settings: Any) -> None:
     c = Client()
     original = "https://my.what.a.long.url/you/have/grandma"
     settings.RECAPTCHA_BACKDOOR = True
@@ -43,7 +45,7 @@ def test_short_link_on_homepage_redirects_to_original_url(settings):
     assert lengthen_response.url == original  # type: ignore[attr-defined]
 
 
-def test_failed_recaptcha_gets_us_a_401():
+def test_failed_recaptcha_gets_us_a_401() -> None:
     c = Client()
     original = "https://my.what.a.long.url/you/have/grandma"
     response = c.post(
@@ -55,12 +57,12 @@ def test_failed_recaptcha_gets_us_a_401():
     assert response.status_code == 401
 
 
-def test_fills_in_missing_url_components():
+def test_fills_in_missing_url_components() -> None:
     assert views._fill_in_missing_url_components("wat") == "https://example.com/wat"
     assert views._fill_in_missing_url_components("hot/or/not") == "https://example.com/hot/or/not"
 
 
-def test_rudybot_compatibility(rf):
+def test_rudybot_compatibility(rf: RequestFactory) -> None:
     assert ShortenedURL.objects.count() == 0
 
     original = urllib.parse.unquote(
@@ -89,8 +91,8 @@ def test_rudybot_compatibility(rf):
 
 
 def test_tells_rudybot_to_go_piss_up_a_rope_if_IP_address_is_wrong(
-    rf,
-):
+    rf: RequestFactory,
+) -> None:
     rudybot_ip_str = str(next(iter(settings.RUDYBOT_IP_ADDRESSES)))
 
     for header_dict, expected_status in (
@@ -129,20 +131,20 @@ def test_tells_rudybot_to_go_piss_up_a_rope_if_IP_address_is_wrong(
         ("/admin"),
     ],
 )
-def test_adds_x_robots_tag_header(url):
+def test_adds_x_robots_tag_header(url: str) -> None:
     c = Client()
     response = c.get(url)
     assert response.headers["X-Robots-Tag"] == "none"
 
 
-def test_serves_robots_dot_txt():
+def test_serves_robots_dot_txt() -> None:
     c = Client()
     response = c.get("/robots.txt")
     assert response.status_code == 200
     assert b"Disallow:" in response.content
 
 
-def test_recaptcha_verification_has_timeout(rf):
+def test_recaptcha_verification_has_timeout(rf: RequestFactory) -> None:
     """Verify that the reCAPTCHA API call includes a timeout parameter."""
     with patch("app.views.requests.post") as mock_post:
         mock_post.return_value.json.return_value = {"success": True}
@@ -156,7 +158,7 @@ def test_recaptcha_verification_has_timeout(rf):
         assert "timeout" in mock_post.call_args.kwargs
 
 
-def test_shorten_get_without_input_url_returns_400(rf):
+def test_shorten_get_without_input_url_returns_400(rf: RequestFactory) -> None:
     """Verify that GET /shorten-/ without input_url parameter returns 400, not 500."""
     request = rf.get("/shorten-/", headers={"X-Forwarded-For": "127.0.0.1"})
     response = views.shorten(request)
@@ -174,7 +176,7 @@ def test_shorten_get_without_input_url_returns_400(rf):
         ({"REMOTE_ADDR": "2001:4860:4860::8888"}, 401, "IPv6 public in REMOTE_ADDR"),
     ],
 )
-def test_shorten_get_with_invalid_ip_address(rf, kwargs, expected_status, description):
+def test_shorten_get_with_invalid_ip_address(rf: RequestFactory, kwargs: dict[str, Any], expected_status: int, description: str) -> None:
     """Verify that invalid/IPv6 IP addresses are handled gracefully, not crash with ValueError."""
     request = rf.get(
         "/shorten-/",

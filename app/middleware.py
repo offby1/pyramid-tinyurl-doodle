@@ -9,12 +9,16 @@
 # https://developers.google.com/search/docs/crawling-indexing/block-indexing
 # https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag#xrobotstag
 
+from typing import Callable
+
+from django.http import HttpRequest, HttpResponse
+
 
 class NoIndexMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         response = self.get_response(request)
         response["X-Robots-Tag"] = "none"
         return response

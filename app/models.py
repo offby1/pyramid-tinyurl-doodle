@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 from django.contrib import admin
 from django.db import models
@@ -29,8 +33,14 @@ class ShortenedURL(models.Model):
         return f"{self.short} => {self.original[0:100]}"
 
 
+if TYPE_CHECKING:
+    _ShortenedURLAdminBase = admin.ModelAdmin[ShortenedURL]
+else:
+    _ShortenedURLAdminBase = admin.ModelAdmin
+
+
 @admin.register(ShortenedURL)
-class ShortenedURLAdmin(admin.ModelAdmin):
+class ShortenedURLAdmin(_ShortenedURLAdminBase):
     @admin.display(description="Original")
     def truncated_original(self, obj: ShortenedURL) -> str:
         return obj.original[0:100]

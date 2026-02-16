@@ -80,7 +80,7 @@ test *options: typecheck django-superuser
 
 [group('teensy')]
 typecheck *paths: uv-install
-    uv run mypy {{ if paths == "" { "app project" } else { paths } }}
+    uv run mypy --strict {{ if paths == "" { "app project" } else { paths } }}
 
 #  Nix the virtualenv and most stuff not checked in to git, but leave the database.
 clean:
