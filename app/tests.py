@@ -76,7 +76,7 @@ def test_rudybot_compatibility(rf: RequestFactory) -> None:
         },
         headers={
             "accept": "text/plain",
-            "X-Forwarded-For": next(iter(settings.RUDYBOT_IP_ADDRESSES)),
+            "X-Forwarded-For": str(next(iter(settings.RUDYBOT_IP_ADDRESSES))),
         },
     )
     response = views.shorten(request)
