@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bullseye AS build
+FROM python:3.12-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 # https://github.com/django/daphne/pull/520
@@ -15,7 +15,7 @@ COPY /start-daphne.sh         /django-project/
 WORKDIR /django-project
 RUN uv sync
 
-FROM python:3.12-slim-bullseye AS app
+FROM python:3.12-slim-trixie AS app
 COPY --from=build /django-project/ /django-project/
 WORKDIR /django-project
 
