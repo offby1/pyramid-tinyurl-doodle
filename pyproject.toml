@@ -3,7 +3,7 @@ name = "tinyurl"
 version = "0.1.0"
 description = ""
 authors = [{ name = "Eric Hanchrow", email = "eric.hanchrow@gmail.com" }]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "django>=5.2",
     "requests>=2.32.4",
