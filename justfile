@@ -53,6 +53,29 @@ migrate *options: makemigrations (manage "migrate " + options)
 [group('teensy')]
 sync: django-superuser (manage "sync-ddb-data")
 
+# Run `sync-ddb-data` inside the running django container, so that the SQLite database in that container's Docker volume
+# exchanges entries with DynamoDB.  By default this targets the container on this machine (started by `just up`); use
+# `just flavor=prod sync-container` to target the container in the `teensy-prod` Docker context.  Afterward, run
+# `just sync` to bring the entries down to the SQLite file on this machine.  We look up the container by its compose
+# label instead of using `docker compose exec`, because the latter insists that the environment variables behind the
+# compose file's secrets be set.
+[group('teensy')]
+[script('bash')]
+sync-container:
+    set -euo pipefail
+
+    if [ "{{ flavor }}" = "prod" ]
+    then
+        export DOCKER_CONTEXT=teensy-prod
+    fi
+    container=$(docker ps --quiet --filter label=com.docker.compose.service=django)
+    if [ -z "$container" ]
+    then
+        echo "No running django container found in docker context ${DOCKER_CONTEXT:-(current)}" >&2
+        exit 1
+    fi
+    docker exec "$container" /django-project/.venv/bin/python manage.py sync-ddb-data
+
 [private]
 collectstatic: all-but-django-prep (manage "collectstatic --no-input")
 
